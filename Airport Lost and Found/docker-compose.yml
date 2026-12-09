@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: airport_user
+      POSTGRES_PASSWORD: airport_password
+      POSTGRES_DB: airport_lost_found
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airport_user -d airport_lost_found"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mock-email:
+    build: ./mock-email
+    ports:
+      - "8025:8025"
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg2://airport_user:airport_password@postgres:5432/airport_lost_found
+      EMAIL_SERVICE_URL: http://mock-email:8025/send
+      JWT_SECRET: cse4203-airport-secret-key-change-in-prod
+      UPLOAD_DIR: /app/uploads
+      OUTBOX_POLL_SECONDS: "2"
+    ports:
+      - "8000:8000"
+    volumes:
+      - photo_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mock-email:
+        condition: service_started
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  pg_data:
+  photo_uploads:
